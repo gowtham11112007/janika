@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EyeSpeak AI</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="/static/socket.io.min.js"></script>
+</head>
+<body>
+
+<!-- ══════════════ WELCOME WIZARD (shown on first visit) ══════════════ -->
+<div class="wizard-overlay" id="wizard">
+  <div class="wizard-box">
+
+    <!-- Step 0: Welcome -->
+    <div class="wiz-step active" id="wiz-0">
+      <div class="wiz-emoji">👁️</div>
+      <h1 style="font-size:1.3rem; margin-bottom: 0.5rem">AI-Based Eye Gesture Controlled Smart Communication System</h1>
+      <p style="color:var(--green); font-weight:600; font-size:0.8rem; margin-bottom:0.5rem;">For Physically Challenged People</p>
+      <p style="font-size: 0.75rem; color:var(--sub); margin-bottom: 1rem;">Project by: Devi Shree.S, Janikaa Sri.R, Abinaya.U</p>
+      <p class="wiz-sub">A communication system controlled entirely by your <strong>eye movements</strong>. No hands needed — just blink and look.</p>
+      <div class="wiz-features">
+        <div class="wiz-feat"><span>⌨️</span> Scanning keyboard</div>
+        <div class="wiz-feat"><span>✨</span> Predictive words</div>
+        <div class="wiz-feat"><span>🚨</span> Caregiver alerts</div>
+        <div class="wiz-feat"><span>🔊</span> Text-to-Speech</div>
+      </div>
+      <button class="wiz-btn" onclick="wizNext()">Get Started →</button>
+    </div>
+
+    <!-- Step 1: Camera check -->
+    <div class="wiz-step" id="wiz-1">
+      <div class="wiz-emoji">📷</div>
+      <h2>Let's check your camera</h2>
+      <p class="wiz-sub">We need your webcam to track your eye movements. Please sit <strong>30–50 cm</strong> from your screen with your face clearly visible.</p>
+      <div class="camera-check-box">
+        <img id="wiz-cam-preview" src="/video_feed" alt="Camera preview" onerror="camError()" />
+        <div class="cam-check-overlay" id="cam-check-overlay">
+          <div class="spinner"></div>
+          <p>Connecting to camera…</p>
+        </div>
+      </div>
+      <div id="cam-ok-msg" style="display:none" class="success-msg">✅ Camera connected! Your face is visible.</div>
+      <div id="cam-fail-msg" style="display:none" class="error-msg">❌ Camera not found. Please allow camera access in your browser and try again.</div>
+      <button class="wiz-btn" id="wiz-1-btn" onclick="wizNext()">Continue →</button>
+    </div>
+
+    <!-- Step 2: Training intro -->
+    <div class="wiz-step" id="wiz-2">
+      <div class="wiz-emoji">🎯</div>
+      <h2>Train the AI — takes 2 minutes</h2>
+      <p class="wiz-sub">The AI needs to learn <strong>your unique eye gestures</strong>. We'll record 6 short samples. For each one, just follow the on-screen instruction.</p>
+      <div class="wiz-gesture-preview">
+        <div class="gesture-demo" id="demo-anim">😐</div>
+        <div class="gesture-demo-list">
+          {% for g in gestures %}
+          <div class="gd-item" id="gdi-{{g}}">
+            <span class="gd-emoji">{{ ['😐','😉','😄','😴','👈','👉','🎯'][loop.index0] }}</span>
+            <span>{{ g.replace('_',' ').title() }}</span>
+            <span class="gd-tick" id="tick-{{g}}">○</span>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+      <button class="wiz-btn" onclick="startTrainingWizard()">Start Training ▶</button>
+    </div>
+
+    <!-- Step 3: Per-gesture recording (dynamic) -->
+    <div class="wiz-step" id="wiz-3">
+      <div class="wiz-emoji" id="rec-emoji">😐</div>
+      <h2 id="rec-title">Look straight ahead</h2>
+      <p class="wiz-sub" id="rec-hint">Keep your eyes open and look directly at the camera.</p>
+      <div class="rec-area">
+        <img id="rec-cam" src="/video_feed" alt="Live feed" />
+        <div class="rec-ring" id="rec-ring">
+          <svg viewBox="0 0 100 100">
+            <circle cx="50" cy="50" r="45" fill="none" stroke="#1e293b" stroke-width="8"/>
+            <circle cx="50" cy="50" r="45" fill="none" stroke="#22c55e" stroke-width="8"
+              stroke-dasharray="283" stroke-dashoffset="283"
+              id="rec-progress-circle" stroke-linecap="round"
+              transform="rotate(-90 50 50)"/>
+          </svg>
+          <div class="rec-center">
+            <div class="rec-countdown" id="rec-countdown">3</div>
+            <div class="rec-label" id="rec-label">Get ready…</div>
+          </div>
+        </div>
+      </div>
+      <div class="rec-steps-dots" id="rec-dots"></div>
+      <div class="rec-msg" id="rec-msg"></div>
+    </div>
+
+    <!-- Step 4: Auto training -->
+    <div class="wiz-step" id="wiz-4">
+      <div class="wiz-emoji">🧠</div>
+      <h2>Training the AI Model…</h2>
+      <p class="wiz-sub">Sit back! The AI is learning from your gestures. This takes about 10–20 seconds.</p>
+      <div class="train-anim">
+        <div class="train-brain">🧠</div>
+        <div class="train-bar-outer">
+          <div class="train-bar-inner" id="train-bar"></div>
+        </div>
+        <div class="train-status" id="train-status">Analysing your gesture patterns…</div>
+      </div>
+    </div>
+
+    <!-- Step 5: Done! -->
+    <div class="wiz-step" id="wiz-5">
+      <div class="wiz-emoji party">🎉</div>
+      <h2>You're all set!</h2>
+      <p class="wiz-sub">The AI has learned your eye gestures. Here's a quick reminder of what each gesture does:</p>
+      <div class="gesture-ref-grid">
+        <div class="ref-card"><span>😉</span><strong>Single Blink</strong><p>Select a key</p></div>
+        <div class="ref-card"><span>😄</span><strong>Double Blink</strong><p>Go back</p></div>
+        <div class="ref-card"><span>😴</span><strong>Long Blink</strong><p>Speak text aloud</p></div>
+        <div class="ref-card"><span>👈</span><strong>Turn Head Left</strong><p>Move left</p></div>
+        <div class="ref-card"><span>👉</span><strong>Turn Head Right</strong><p>Move right</p></div>
+        <div class="ref-card"><span>🖱️</span><strong>Mouse Click</strong><p>Also works!</p></div>
+      </div>
+      <button class="wiz-btn" onclick="closeWizard()">Open Keyboard 🚀</button>
+    </div>
+
+    <!-- Progress dots -->
+    <div class="wiz-dots" id="wiz-dots">
+      <span class="wd active" onclick="wizGoto(0)"></span>
+      <span class="wd" onclick="wizGoto(1)"></span>
+      <span class="wd" onclick="wizGoto(2)"></span>
+      <span class="wd"></span>
+      <span class="wd"></span>
+      <span class="wd"></span>
+    </div>
+
+    <button class="skip-btn" onclick="closeWizard()">Skip setup — I'll use mouse</button>
+  </div>
+</div>
+<!-- /wizard -->
+
+<!-- ══════════════ MAIN APP ══════════════ -->
+<div class="app-wrap" id="app-wrap" style="display:none">
+
+  <!-- Header -->
+  <header class="app-header">
+    <div class="logo">
+      <span>👁️</span>
+      <div>
+        <h1 style="font-size:1rem; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:280px;" title="AI-Based Eye Gesture Controlled Smart Communication System">AI-Based Eye Gesture System</h1>
+        <p>By: Devi, Janikaa, Abinaya</p>
+      </div>
+    </div>
+    <div class="status-bar">
+      <div class="status-pill" id="camera-status"><span class="dot"></span>Camera</div>
+      <div class="status-pill" id="model-status"><span class="dot"></span>AI Model</div>
+      <div class="status-pill" id="gesture-badge">
+        <span id="gesture-label">neutral</span>
+        <span class="conf-badge" id="conf-badge">0%</span>
+      </div>
+    </div>
+    <div class="header-btns">
+      <button class="hbtn" onclick="openHelp()">❓ Help</button>
+      <button class="hbtn hbtn-accent" onclick="openWizardRetrain()">🔄 Re-train</button>
+    </div>
+  </header>
+
+  <!-- 3-column layout -->
+  <main class="app-main">
+
+    <!-- LEFT: Camera -->
+    <aside class="panel panel-cam">
+      <div class="panel-head"><h2>📷 Eye Tracking</h2><span class="fps" id="fps">—</span></div>
+      <div class="cam-box">
+        <img id="main-feed" src="/video_feed" alt="Eye tracking" />
+      </div>
+      <div class="recent-title">Recent Gestures</div>
+      <div class="history-list" id="history-list"></div>
+    </aside>
+
+    <!-- CENTER: Keyboard -->
+    <section class="panel panel-kbd">
+      <div class="panel-head">
+        <h2>⌨️ Scanning Keyboard</h2>
+        <div class="kbd-controls">
+          <button class="kbtn" onclick="sendGesture('gaze_left')">◀</button>
+          <button class="kbtn kbtn-green" onclick="sendGesture('single_blink')">✓ Select</button>
+          <button class="kbtn" onclick="sendGesture('gaze_right')">▶</button>
+        </div>
+      </div>
+      
+      <!-- Prediction Bar -->
+      <div class="predict-bar" id="predict-bar">
+        <!-- populated via JS -->
+      </div>
+
+      <div class="keyboard" id="keyboard">
+        {% for row in keyboard %}
+        {% set ri = loop.index0 %}
+        <div class="krow" id="row-{{ri}}">
+          {% for key in row %}
+          {% set ci = loop.index0 %}
+          <button class="key {% if key in ['SPEAK','CLEAR','DEL','SPC'] %}key-sp{% endif %}"
+                  id="key-{{ri}}-{{ci}}"
+                  onclick="pressKey('{{key}}')">
+            {% if key=='SPC' %}SPACE
+            {% elif key=='DEL' %}⌫
+            {% elif key=='SPEAK' %}🔊
+            {% elif key=='CLEAR' %}🗑️
+            {% else %}{{key}}{% endif %}
+          </button>
+          {% endfor %}
+        </div>
+        {% endfor %}
+      </div>
+      <div class="quick-gestures">
+        <span class="qg-label">Quick test:</span>
+        <button class="qg" onclick="sendGesture('single_blink')">😉 Blink</button>
+        <button class="qg" onclick="sendGesture('double_blink')">😄 Double</button>
+        <button class="qg" onclick="sendGesture('long_blink')">😴 Long</button>
+        <button class="qg" onclick="sendGesture('gaze_left')">👈 Left</button>
+        <button class="qg" onclick="sendGesture('gaze_right')">👉 Right</button>
+      </div>
+    </section>
+
+    <!-- RIGHT: Text output -->
+    <aside class="panel panel-text">
+      <div class="panel-head"><h2>💬 My Message</h2>
+        <button class="hbtn hbtn-red" onclick="clearText()">🗑️ Clear</button>
+      </div>
+      <div class="text-box" id="text-box">
+        <span id="typed"></span><span class="blink-cursor">|</span>
+      </div>
+      
+      <div style="display:flex; gap:0.5rem; margin:0.75rem 0.75rem 0 0.75rem;">
+        <button class="speak-btn" style="flex:1; margin:0;" onclick="speakText()">🔊 Speak</button>
+        <button class="speak-btn" style="flex:1; margin:0; background:linear-gradient(135deg,var(--red),#b91c1c);" onclick="triggerAlert()">🚨 Alert</button>
+      </div>
+
+      <div class="tts-row" style="margin-top:0.75rem;">
+        <label>Speed <input type="range" id="tts-rate" min="0.5" max="2" step="0.1" value="1"></label>
+        <label>Pitch <input type="range" id="tts-pitch" min="0" max="2" step="0.1" value="1"></label>
+      </div>
+      <div class="scan-card">
+        <div class="scan-card-head">📍 Scan Position</div>
+        <div class="scan-mini" id="scan-mini"></div>
+        <div class="scan-text">Row <b id="row-num">1</b> / Col <b id="col-num">—</b></div>
+      </div>
+      <div class="shortcut-card">
+        <div class="sc-title">⌨️ Keyboard Shortcuts</div>
+        <div class="sc-row"><kbd>Space</kbd> Single Blink</div>
+        <div class="sc-row"><kbd>←</kbd><kbd>→</kbd> Gaze left / right</div>
+        <div class="sc-row"><kbd>D</kbd> Double Blink</div>
+        <div class="sc-row"><kbd>L</kbd> Long Blink / Speak</div>
+        <div class="sc-row"><kbd>S</kbd> Speak text</div>
+      </div>
+    </aside>
+  </main>
+</div>
+
+<!-- Toast notifications -->
+<div class="toast" id="toast"></div>
+
+<!-- Alert Overlay -->
+<div class="alert-overlay" id="alert-overlay">
+  <div class="alert-box">
+    <h1>🚨 EMERGENCY 🚨</h1>
+    <p>Caregiver assistance requested!</p>
+    <button class="wiz-btn" style="background:var(--bg4); border:1px solid var(--border); color:var(--text);" onclick="dismissAlert()">Dismiss</button>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
