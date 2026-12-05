@@ -70,7 +70,7 @@ def main():
     df = pd.read_csv(config.DATASET_PATH)
     print(f"\n[TRAIN] Loaded {len(df)} samples from {config.DATASET_PATH}")
 
-    feature_cols = [c for c in df.columns if c.startswith("feat_")]
+    feature_cols = [c for c in df.columns if c.startswith("f") and c[1:].isdigit()]
     if len(feature_cols) != config.FLAT_DIM:
         print(f"[ERROR] Expected {config.FLAT_DIM} feature columns, got {len(feature_cols)}.")
         sys.exit(1)

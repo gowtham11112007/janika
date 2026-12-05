@@ -470,10 +470,14 @@ function appendPredictedWord(word) {
 }
 
 // Hook text updates to fetch new predictions
+let lastTypedText = null;
 const originalSetTyped = setTyped;
 setTyped = function(text) {
   originalSetTyped(text);
-  fetchPredictions();
+  if (text !== lastTypedText) {
+    lastTypedText = text;
+    fetchPredictions();
+  }
 };
 // Fetch initial predictions
 fetchPredictions();

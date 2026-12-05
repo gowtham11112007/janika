@@ -183,6 +183,8 @@ class CameraThread(threading.Thread):
             if not ret:
                 time.sleep(0.05)
                 continue
+            
+            time.sleep(0.01)
 
             state["frame_count"] += 1
             feat, annotated = tracker.process_frame(frame)
@@ -293,14 +295,15 @@ def index():
 def video_feed():
     """MJPEG streaming endpoint for live camera feed."""
     def generate():
+        last_yielded = None
         while True:
             with frame_lock:
                 frame = latest_frame
-            if frame:
+            if frame and frame != last_yielded:
+                last_yielded = frame
                 yield (b"--frame\r\n"
                        b"Content-Type: image/jpeg\r\n\r\n" + frame + b"\r\n")
-            else:
-                time.sleep(0.05)
+            time.sleep(0.03)
 
     return Response(generate(),
                     mimetype="multipart/x-mixed-replace; boundary=frame")
